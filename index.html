@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="vi" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alcohol Matching Game</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Nunito', sans-serif; }
+    
+    .card {
+      perspective: 1000px;
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+    
+    .card:hover:not(.matched-final) {
+      transform: scale(1.02);
+    }
+    
+    .card.matched {
+      animation: matchPulse 0.6s ease;
+    }
+    
+    .card.wrong {
+      animation: shake 0.5s ease;
+    }
+    
+    @keyframes matchPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-5px); }
+      40%, 80% { transform: translateX(5px); }
+    }
+    
+    .card.selected {
+      box-shadow: 0 0 0 4px #fbbf24, 0 8px 25px rgba(0,0,0,0.2);
+      transform: scale(1.03);
+    }
+    
+    .card.matched-final {
+      pointer-events: none;
+      opacity: 0.9;
+    }
+    
+    .card.matched-final .card-inner {
+      background-color: #dc2626 !important;
+      border-color: #991b1b !important;
+    }
+    
+    .card.matched-final .card-text {
+      color: white !important;
+    }
+    
+    .formula sub {
+      font-size: 0.7em;
+      vertical-align: sub;
+    }
+    
+    .confetti {
+      position: fixed;
+      pointer-events: none;
+      z-index: 100;
+    }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full bg-gradient-to-br from-purple-100 via-pink-50 to-blue-100 overflow-auto">
+  <div id="app" class="w-full h-full"><!-- Header -->
+   <header class="text-center pt-6 pb-4">
+    <h1 id="game-title" class="text-2xl md:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-blue-500 mb-2">🧪 Ghép Đôi Alcohol 🧪</h1>
+    <p class="text-gray-600 text-sm md:text-base">Chọn 2 thẻ có công thức và tên gọi tương ứng</p>
+   </header><!-- Score Board -->
+   <div class="flex justify-center gap-4 mb-6 flex-wrap px-4">
+    <div class="bg-white/80 backdrop-blur rounded-xl px-4 py-2 shadow-md"><span class="text-gray-600 text-sm">Điểm:</span> <span id="score" class="font-bold text-pink-500 ml-1">0</span>
+    </div>
+    <div class="bg-white/80 backdrop-blur rounded-xl px-4 py-2 shadow-md"><span class="text-gray-600 text-sm">Cặp đúng:</span> <span id="matches" class="font-bold text-blue-500 ml-1">0/9</span>
+    </div>
+    <div class="bg-white/80 backdrop-blur rounded-xl px-4 py-2 shadow-md"><span class="text-gray-600 text-sm">Lượt chơi:</span> <span id="attempts" class="font-bold text-purple-500 ml-1">0</span>
+    </div>
+   </div><!-- Game Grid -->
+   <div id="game-grid" class="grid grid-cols-3 md:grid-cols-6 gap-3 max-w-5xl mx-auto mb-6 px-4"><!-- Cards will be generated here -->
+   </div><!-- Reset Button -->
+   <div class="text-center pb-6"><button id="reset-btn" class="bg-gradient-to-r from-pink-400 to-blue-400 text-white font-bold py-3 px-8 rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-105 active:scale-95"> 🔄 Chơi Lại </button>
+   </div><!-- Win Message -->
+   <div id="win-message" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div class="bg-white rounded-2xl p-8 text-center shadow-2xl">
+     <div class="text-5xl mb-4">
+      🎉🏆🎉
+     </div>
+     <h2 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-blue-500 mb-2">Chúc mừng!</h2>
+     <p class="text-gray-600 mb-4">Bạn đã hoàn thành trò chơi!</p>
+     <p class="text-lg font-bold text-purple-500 mb-4">Điểm số: <span id="final-score">0</span></p><button id="play-again-btn" class="bg-gradient-to-r from-pink-400 to-blue-400 text-white font-bold py-2 px-6 rounded-full"> Chơi Lại </button>
+    </div>
+   </div>
+  </div>
+  <script>
+    const defaultConfig = {
+      game_title: '🧪 Ghép Đôi Alcohol 🧪'
+    };
+
+    // Alcohol data with formulas and names
+    const alcoholData = [
+      { formula: 'CH<sub>3</sub>OH', name: 'methanol' },
+      { formula: 'C<sub>2</sub>H<sub>5</sub>OH', name: 'ethanol' },
+      { formula: 'CH<sub>3</sub>CH<sub>2</sub>CH<sub>2</sub>OH', name: 'propan-1-ol' },
+      { formula: 'HOCH<sub>2</sub>CH<sub>2</sub>OH', name: 'ethane-1,2-diol' },
+      { formula: 'HOCH<sub>2</sub>CHOHCH<sub>2</sub>OH', name: 'propane-1,2,3-triol' },
+      { formula: 'CH<sub>3</sub>(CH<sub>2</sub>)<sub>3</sub>CH<sub>2</sub>OH', name: 'pentan-1-ol' },
+      { formula: 'CH<sub>2</sub>=CHCH<sub>2</sub>CH<sub>2</sub>OH', name: 'but-3-en-1-ol' },
+      { formula: '(CH<sub>3</sub>)<sub>3</sub>COH', name: '2-methylpropan-2-ol' },
+      { formula: 'CH<sub>3</sub>CHOHCHOHCH<sub>3</sub>', name: 'butane-2,3-diol' }
+    ];
+
+    let cards = [];
+    let selectedCards = [];
+    let matchedPairs = 0;
+    let score = 0;
+    let attempts = 0;
+    let isProcessing = false;
+
+    function playSuccessSound() {
+      try {
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const now = audioContext.currentTime;
+        
+        const osc1 = audioContext.createOscillator();
+        const osc2 = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(audioContext.destination);
+        
+        osc1.frequency.value = 784;
+        osc1.type = 'sine';
+        
+        osc2.frequency.value = 1046;
+        osc2.type = 'sine';
+        osc2.gain.value = 0.3;
+        
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+        
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 0.3);
+        osc2.stop(now + 0.3);
+      } catch (e) {
+        console.log('Sound not available');
+      }
+    }
+
+    function createCards() {
+      cards = [];
+      alcoholData.forEach((item, index) => {
+        cards.push({
+          id: 'formula-' + index,
+          type: 'formula',
+          content: item.formula,
+          pairId: index
+        });
+        cards.push({
+          id: 'name-' + index,
+          type: 'name',
+          content: item.name,
+          pairId: index
+        });
+      });
+      
+      for (let i = cards.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const temp = cards[i];
+        cards[i] = cards[j];
+        cards[j] = temp;
+      }
+    }
+
+    function renderCards() {
+      const grid = document.getElementById('game-grid');
+      grid.innerHTML = '';
+      
+      cards.forEach((card, index) => {
+        const cardEl = document.createElement('div');
+        cardEl.className = 'card';
+        cardEl.dataset.index = index;
+        
+        const bgColor = card.type === 'formula' ? 'bg-pink-100' : 'bg-blue-100';
+        const borderColor = card.type === 'formula' ? 'border-pink-300' : 'border-blue-300';
+        const textClass = card.type === 'formula' ? 'formula text-pink-700' : 'text-blue-700';
+        
+        cardEl.innerHTML = '<div class="card-inner ' + bgColor + ' ' + borderColor + ' border-2 rounded-xl p-3 h-24 md:h-28 flex items-center justify-center text-center shadow-md hover:shadow-lg transition-shadow"><span class="card-text ' + textClass + ' font-semibold text-sm md:text-base leading-tight">' + card.content + '</span></div>';
+        
+        cardEl.addEventListener('click', function() {
+          handleCardClick(index);
+        });
+        grid.appendChild(cardEl);
+      });
+    }
+
+    function handleCardClick(index) {
+      if (isProcessing) return;
+      
+      const allCards = document.querySelectorAll('.card');
+      const cardEl = allCards[index];
+      const card = cards[index];
+      
+      if (cardEl.classList.contains('matched-final') || cardEl.classList.contains('selected')) {
+        return;
+      }
+      
+      if (selectedCards.length >= 2) {
+        return;
+      }
+      
+      cardEl.classList.add('selected');
+      selectedCards.push({ index: index, card: card, element: cardEl });
+      
+      if (selectedCards.length === 2) {
+        isProcessing = true;
+        attempts++;
+        document.getElementById('attempts').textContent = attempts;
+        
+        const first = selectedCards[0];
+        const second = selectedCards[1];
+        
+        if (first.card.pairId === second.card.pairId && first.card.type !== second.card.type) {
+          playSuccessSound();
+          
+          setTimeout(function() {
+            first.element.classList.add('matched');
+            second.element.classList.add('matched');
+            
+            setTimeout(function() {
+              first.element.classList.remove('selected', 'matched');
+              second.element.classList.remove('selected', 'matched');
+              first.element.classList.add('matched-final');
+              second.element.classList.add('matched-final');
+              
+              matchedPairs++;
+              score += 10;
+              document.getElementById('score').textContent = score;
+              document.getElementById('matches').textContent = matchedPairs + '/9';
+              
+              selectedCards = [];
+              isProcessing = false;
+              
+              if (matchedPairs === 9) {
+                showWinMessage();
+              }
+            }, 400);
+          }, 300);
+        } else {
+          setTimeout(function() {
+            first.element.classList.add('wrong');
+            second.element.classList.add('wrong');
+            
+            setTimeout(function() {
+              first.element.classList.remove('selected', 'wrong');
+              second.element.classList.remove('selected', 'wrong');
+              selectedCards = [];
+              isProcessing = false;
+            }, 500);
+          }, 500);
+        }
+      }
+    }
+
+    function showWinMessage() {
+      document.getElementById('final-score').textContent = score;
+      document.getElementById('win-message').classList.remove('hidden');
+      createConfetti();
+    }
+
+    function createConfetti() {
+      const colors = ['#ec4899', '#3b82f6', '#8b5cf6', '#fbbf24', '#10b981'];
+      for (let i = 0; i < 50; i++) {
+        setTimeout(function() {
+          const confetti = document.createElement('div');
+          confetti.className = 'confetti';
+          confetti.style.left = (Math.random() * 100) + 'vw';
+          confetti.style.top = '-20px';
+          confetti.style.width = '10px';
+          confetti.style.height = '10px';
+          confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+          confetti.style.borderRadius = Math.random() > 0.5 ? '50%' : '0';
+          document.body.appendChild(confetti);
+          
+          const duration = 2000 + Math.random() * 2000;
+          const endY = window.innerHeight + 20;
+          const endX = (Math.random() - 0.5) * 200;
+          
+          confetti.animate([
+            { transform: 'translateY(0) translateX(0) rotate(0deg)', opacity: 1 },
+            { transform: 'translateY(' + endY + 'px) translateX(' + endX + 'px) rotate(720deg)', opacity: 0 }
+          ], {
+            duration: duration,
+            easing: 'ease-out'
+          }).onfinish = function() { 
+            confetti.remove(); 
+          };
+        }, i * 50);
+      }
+    }
+
+    function resetGame() {
+      document.getElementById('win-message').classList.add('hidden');
+      selectedCards = [];
+      matchedPairs = 0;
+      score = 0;
+      attempts = 0;
+      isProcessing = false;
+      
+      document.getElementById('score').textContent = '0';
+      document.getElementById('matches').textContent = '0/9';
+      document.getElementById('attempts').textContent = '0';
+      
+      createCards();
+      renderCards();
+    }
+
+    function onConfigChange(config) {
+      const title = config.game_title || defaultConfig.game_title;
+      document.getElementById('game-title').textContent = title;
+    }
+
+    function mapToCapabilities(config) {
+      return {
+        recolorables: [],
+        borderables: [],
+        fontEditable: undefined,
+        fontSizeable: undefined
+      };
+    }
+
+    function mapToEditPanelValues(config) {
+      return new Map([
+        ['game_title', config.game_title || defaultConfig.game_title]
+      ]);
+    }
+
+    document.getElementById('reset-btn').addEventListener('click', resetGame);
+    document.getElementById('play-again-btn').addEventListener('click', resetGame);
+    
+    createCards();
+    renderCards();
+
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig: defaultConfig,
+        onConfigChange: onConfigChange,
+        mapToCapabilities: mapToCapabilities,
+        mapToEditPanelValues: mapToEditPanelValues
+      });
+    }
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9cccd51805a60548',t:'MTc3MDkwNzEzNS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
